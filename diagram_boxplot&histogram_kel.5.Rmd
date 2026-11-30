@@ -1,0 +1,136 @@
+---
+title: "Untitled"
+author: "kelompok 5 ads"
+date: "2026-11-29"
+output: html_document
+---
+
+```{r}
+# Baca dataset
+df <- read.csv("C:/Users/ASUS/Downloads/Dataset_IPK_JamBelajar_Clean.csv", sep = ";", dec = ",")
+
+# Buat 4 kelompok durasi belajar per minggu
+df$kat_jam <- cut(
+  df$jam_belajar_minggu,
+  breaks = c(-Inf, 4, 10, 20, Inf),
+  labels = c("<= 4 jam", "5-10 jam", "11-20 jam", "> 20 jam")
+)
+
+# Hitung median dan jumlah responden per kelompok untuk label
+med_vals <- tapply(df$ipk, df$kat_jam, median, na.rm = TRUE)
+n_vals <- table(df$kat_jam)
+
+#  Boxplot
+buat_boxplot <- function() {
+  par(mar = c(5, 5, 4, 2), bg = "white")
+  
+  boxplot(
+    ipk ~ kat_jam,
+    data = df,
+    col = c("#E8EEF5", "#A7BFE0", "#4A6FA5", "#1F365D"),
+    border = "#1F365D",
+    medcol = "#E69F25",     # Garis median kuning/oranye senada poster
+    medlwd = 3,
+    whisklty = 1,
+    staplelwd = 1.5,
+    outpch = 16,            # Titik outlier bulat penuh
+    outcol = "#D97706",     # Warna titik outlier oranye
+    outcex = 1.1,
+    ylim = c(1.2, 4.35),
+    xlab = "Kategori Durasi Belajar per Minggu",
+    ylab = "Indeks Prestasi Kumulatif (IPK)",
+    main = "Distribusi IPK Berdasarkan Durasi Belajar per Minggu",
+    font.lab = 2,
+    cex.main = 1.15,
+    las = 1
+  )
+  
+  # Garis grid horizontal tipis biar mudah dibaca
+  grid(nx = NA, ny = NULL, col = "gray88", lty = "dotted")
+  
+  # Garis putus-putus rata-rata keseluruhan (3,39)
+  abline(h = mean(df$ipk, na.rm = TRUE), col = "#B45309", lty = 2, lwd = 1.5)
+  
+  # Label median & jumlah sampel (n) di atas masing-masing kotak
+  label_atas <- paste0(
+    "Med: ", gsub("\\.", ",", sprintf("%.2f", med_vals)),
+    "\n(n = ", n_vals, ")"
+  )
+  text(x = 1:4, y = 4.18, labels = label_atas, font = 2, cex = 0.85, col = "#1F365D")
+  
+  # Keterangan garis rata-rata & outlier di pojok kanan bawah
+  legend(
+    "bottomright",
+    legend = c("Median Kelompok", "Rata-rata Total (3,39)", "Outlier"),
+    col = c("#E69F25", "#B45309", "#D97706"),
+    lty = c(1, 2, NA),
+    lwd = c(3, 1.5, NA),
+    pch = c(NA, NA, 16),
+    bty = "n",
+    cex = 0.85
+  )
+}
+
+buat_boxplot()
+png("boxplot_ipk_jambelajar.png", width = 2250, height = 1500, res = 300)
+buat_boxplot()
+dev.off()
+```
+```{r}
+# Baca dataset
+df <- read.csv("C:/Users/ASUS/Downloads/Dataset_IPK_JamBelajar_Clean.csv", sep = ";", dec = ",")
+
+rata_jam <- mean(df$jam_belajar_minggu, na.rm = TRUE)
+
+# histogram
+plot_hist <- function() {
+  par(mar = c(5, 5, 4, 2), bg = "white")
+  
+  h <- hist(
+    df$jam_belajar_minggu,
+    breaks = seq(0, 100, by = 5),
+    col = "#2B5B84",
+    border = "white",
+    xlim = c(0, 100),
+    ylim = c(0, 140),
+    xlab = "Jam belajar per minggu",
+    ylab = "Jumlah mahasiswa",
+    main = "Histogram Jam Belajar per Minggu",
+    axes = FALSE,
+    las = 1
+  )
+  
+  # Sumbu X (kelipatan 5) dan Y (kelipatan 25)
+  axis(1, at = seq(0, 100, by = 5), labels = seq(0, 100, by = 5), cex.axis = 0.85)
+  axis(2, at = seq(0, 125, by = 25), labels = seq(0, 125, by = 25), las = 1, cex.axis = 0.85)
+  
+  # Angka frekuensi di atas tiap batang
+  idx <- which(h$counts > 0)
+  text(
+    x = h$mids[idx],
+    y = h$counts[idx],
+    labels = h$counts[idx],
+    pos = 3,
+    cex = 0.8,
+    font = 2
+  )
+  
+  # Garis putus-putus rata-rata
+  abline(v = rata_jam, col = "#D97706", lty = 2, lwd = 2)
+  text(
+    x = rata_jam + 2,
+    y = 115,
+    labels = paste0("Rata-rata: ", gsub("\\.", ",", sprintf("%.2f", rata_jam)), " jam"),
+    col = "#B45309",
+    adj = 0,
+    font = 2,
+    cex = 0.9
+  )
+}
+
+plot_hist()
+png("histogram_jam_belajar.png", width = 2400, height = 1400, res = 300)
+plot_hist()
+dev.off()
+```
+

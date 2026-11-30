@@ -1,0 +1,187 @@
+---
+title: "Cleaning_Dataset_Tubes"
+author: "Farrel Muhammad Pasha | 125450113"
+date: "2026-11-28"
+output: html_document
+---
+
+```{r}
+library(readxl)
+Dataset_Tugas_Besar <- read_excel("C:/Users/ACER/Downloads/Dataset Tugas Besar.xlsx")
+View(Dataset_Tugas_Besar)
+```
+
+```{r}
+install.packages("janitor")
+```
+
+```{r}
+library(readxl)
+library(dplyr)
+library(stringr)
+
+# 1. Import Dataset
+raw_data <- read_excel("C:/Users/ACER/Downloads/Dataset Tugas Besar.xlsx")
+
+# 2. Rapikan Nama Kolom agar mudah dipanggil
+names(raw_data) <- c(
+  "nim", "prodi", "ipk", "jenis_kelamin", "tinggi_badan", "berat_badan",
+  "pendidikan_terakhir", "jam_belajar_minggu", "beasiswa", "asal_daerah",
+  "pekerjaan_lain", "akses_internet", "organisasi", "uang_saku",
+  "tempat_tinggal", "jarak_kampus", "pekerjaan_ayah", "pekerjaan_ibu",
+  "pendapatan_ortu", "jumlah_keluarga"
+)
+
+# 3. Proses Pembersihan Data
+data_clean <- raw_data %>%
+  # Hapus spasi berlebih di awal/akhir semua teks
+  mutate(across(where(is.character), str_squish)) %>%
+  
+  # A. Bersihkan Program Studi (seragamkan huruf & singkatan umum ITERA)
+  mutate(
+    prodi = str_to_title(prodi),
+    prodi = str_replace_all(prodi, "&", "Dan"),
+    prodi = str_remove_all(prodi, "[0-9\\.]"), # hapus angka nyasar misal "3.1"
+    prodi = str_squish(prodi),
+    prodi = case_when(
+      prodi %in% c("Sainsdata", "Sains Data") ~ "Sains Data",
+      prodi %in% c("Pwk", "Perencanaan Wilayah Dan Kota") ~ "Perencanaan Wilayah dan Kota",
+      prodi %in% c("Sap", "Sains Atmosfer Dan Keplanetan", "Sains Atmosfir Dan Keplanetan") ~ "Sains Atmosfer dan Keplanetan",
+      prodi %in% c("Tka", "Rekayasa Tata Kelola Air Terpadu") ~ "Rekayasa Tata Kelola Air Terpadu",
+      prodi %in% c("Tekpang", "Teknologi Pangan") ~ "Teknologi Pangan",
+      prodi %in% c("Arl", "Arsitektur Lanskap") ~ "Arsitektur Lanskap",
+      prodi %in% c("Teknij Geofisika", "Teknik Geofisika") ~ "Teknik Geofisika",
+      prodi == "Teknik Biomed" ~ "Teknik Biomedis",
+      prodi == "Telekomunikasi" ~ "Teknik Telekomunikasi",
+      prodi == "Teknik" ~ NA_character_, # terlalu umum / tidak jelas
+      TRUE ~ prodi
+    )
+  ) %>%
+  
+  # B. Bersihkan IPK Terakhir (ubah koma ke titik, ambil angka valid 0.01 - 4.00)
+  mutate(
+    ipk_clean = str_replace_all(ipk, ",", "."),
+    ipk_clean = str_replace_all(ipk_clean, "\\.\\s+", "."), # perbaiki "4. 0" -> "4.0"
+    ipk_clean = ifelse(str_detect(ipk_clean, "(?i)semester 1|maba|belum|baru|otw|angkatan"), NA, ipk_clean),
+    ipk_num = as.numeric(str_extract(ipk_clean, "[0-9]+\\.?[0-9]*")),
+    ipk_num = ifelse(ipk_num > 0 & ipk_num <= 4.0, ipk_num, NA_real_)
+  ) %>%
+  
+  # C. Bersihkan Tinggi Badan (konversi meter ke cm & filter tinggi manusia wajar 130-220 cm)
+  mutate(
+    tb_clean = str_replace_all(tinggi_badan, ",", "."),
+    tb_num = as.numeric(str_extract(tb_clean, "[0-9]+\\.?[0-9]*")),
+    # Jika ditulis dalam meter (misal 1.8m), kalikan 100
+    tb_num = ifelse(!is.na(tb_num) & tb_num < 3, tb_num * 100, tb_num),
+    # Buang nilai tidak masuk akal (seperti 17, 63, 66, 115)
+    tb_num = ifelse(tb_num >= 130 & tb_num <= 220, tb_num, NA_real_)
+  ) %>%
+  
+  # D. Bersihkan Berat Badan (filter berat wajar 30-200 kg)
+  mutate(
+    bb_clean = str_replace_all(berat_badan, ",", "."),
+    bb_num = as.numeric(str_extract(bb_clean, "[0-9]+\\.?[0-9]*")),
+    bb_num = ifelse(bb_num >= 30 & bb_num <= 200, bb_num, NA_real_)
+  ) %>%
+  
+  # E. Bersihkan Rata-rata Jam Belajar per Minggu
+  mutate(
+    jb_clean = str_replace_all(jam_belajar_minggu, ",", "."),
+    jb_num = as.numeric(str_extract(jb_clean, "[0-9]+\\.?[0-9]*")),
+    # Jika satuan menit (misal "120 menit", "15 menit", "500 menit"), ubah ke jam
+    jb_num = ifelse(str_detect(jb_clean, "(?i)menit"), jb_num / 60, jb_num),
+    # Jika ditulis per hari (misal "7 jam/ hari"), kalikan 7
+    jb_num = ifelse(str_detect(jb_clean, "(?i)hari"), jb_num * 7, jb_num),
+    # Batasi maksimal 100 jam/minggu (buang outlier seperti 1000 atau 500 jam)
+    jb_num = ifelse(jb_num >= 0 & jb_num <= 100, round(jb_num, 2), NA_real_)
+  ) %>%
+  
+  # F. Bersihkan Jumlah Anggota Keluarga (ambil angka pertama yang valid)
+  mutate(
+    keluarga_num = as.numeric(str_extract(jumlah_keluarga, "[0-9]+")),
+    # Kasus khusus: "7 karena ayah wafat jadi 6" -> ambil angka terakhir (6)
+    keluarga_num = ifelse(str_detect(jumlah_keluarga, "wafat"), 6, keluarga_num),
+    keluarga_num = ifelse(keluarga_num >= 1 & keluarga_num <= 20, keluarga_num, NA_real_)
+  ) %>%
+  
+  # G. Rapikan Asal Daerah & Perbaiki Typo Kategori
+  mutate(
+    asal_daerah = str_to_title(asal_daerah),
+    asal_daerah = str_replace_all(asal_daerah, "\\s*,\\s*", ", "),
+    pekerjaan_ayah = recode(pekerjaan_ayah, "Wiraswata" = "Wiraswasta"),
+    pekerjaan_ibu = recode(pekerjaan_ibu, "Wiraswata" = "Wiraswasta"),
+    tempat_tinggal = recode(tempat_tinggal, "Tinggal besama orangtua" = "Tinggal bersama orangtua")
+  ) %>%
+  
+  # Pilih kolom akhir yang sudah bersih (ganti kolom mentah dengan kolom numerik bersih)
+  select(
+    nim, prodi, ipk = ipk_num, jenis_kelamin, tinggi_badan = tb_num,
+    berat_badan = bb_num, pendidikan_terakhir, jam_belajar_minggu = jb_num,
+    beasiswa, asal_daerah, pekerjaan_lain, akses_internet, organisasi,
+    uang_saku, tempat_tinggal, jarak_kampus, pekerjaan_ayah, pekerjaan_ibu,
+    pendapatan_ortu, jumlah_keluarga = keluarga_num
+  )
+
+# 4. Cek ringkasan hasil cleaning dan jumlah NA per kolom
+summary(data_clean)
+colSums(is.na(data_clean))
+View(data_clean)
+write.csv2(data_clean, "C:/Users/ACER/Downloads/Dataset_Tugas_Besar_Clean.csv", row.names = FALSE)
+```
+
+```{r}
+
+# 1. Baca file CSV dengan encoding latin1
+raw_data <- tryCatch(
+  read.csv2("C:/Users/ACER/Downloads/Dataset Tugas Besar.csv", 
+            stringsAsFactors = FALSE, check.names = FALSE, fileEncoding = "latin1"),
+  error = function(e) NULL
+)
+if (is.null(raw_data) || ncol(raw_data) < 8) {
+  raw_data <- read.csv("C:/Users/ACER/Downloads/Dataset Tugas Besar.csv", 
+                       stringsAsFactors = FALSE, check.names = FALSE, fileEncoding = "latin1")
+}
+
+# 2. Bersihkan kolom ke-3 (IPK Terakhir)
+ipk_raw <- iconv(as.character(raw_data[[3]]), from = "latin1", to = "UTF-8", sub = "")
+ipk_raw <- trimws(ipk_raw)
+ipk_clean <- gsub(",", ".", ipk_raw)
+ipk_clean <- gsub("\\.\\s+", ".", ipk_clean)
+ipk_clean[grepl("semester 1|maba|belum|baru|otw|angkatan", ipk_clean, ignore.case = TRUE)] <- NA
+
+m_ipk <- regexpr("[0-9]+\\.?[0-9]*", ipk_clean)
+ipk_num <- rep(NA_real_, length(ipk_clean))
+idx_ipk <- !is.na(m_ipk) & m_ipk != -1
+ipk_num[idx_ipk] <- as.numeric(regmatches(ipk_clean, m_ipk))
+ipk_num[is.na(ipk_num) | ipk_num <= 0 | ipk_num > 4.0] <- NA
+
+# 3. Bersihkan kolom ke-8 (Rata-rata belajar perminggu)
+jb_raw <- iconv(as.character(raw_data[[8]]), from = "latin1", to = "UTF-8", sub = "")
+jb_raw <- trimws(jb_raw)
+jb_clean <- gsub(",", ".", jb_raw)
+
+m_jb <- regexpr("[0-9]+\\.?[0-9]*", jb_clean)
+jb_num <- rep(NA_real_, length(jb_clean))
+idx_jb <- !is.na(m_jb) & m_jb != -1
+jb_num[idx_jb] <- as.numeric(regmatches(jb_clean, m_jb))
+is_menit <- grepl("menit", jb_clean, ignore.case = TRUE)
+jb_num[is_menit] <- jb_num[is_menit] / 60
+
+is_hari <- grepl("hari", jb_clean, ignore.case = TRUE)
+jb_num[is_hari] <- jb_num[is_hari] * 7
+jb_num[is.na(jb_num) | jb_num < 0 | jb_num > 100] <- NA
+jb_num <- round(jb_num, 2)
+
+# 4. Gabungkan kedua kolom & hapus baris kosong (NA)
+data_clean <- data.frame(
+  jam_belajar_minggu = jb_num,
+  ipk = ipk_num
+)
+data_clean <- na.omit(data_clean)
+rownames(data_clean) <- NULL
+
+# 5. Tampilkan & simpan hasil bersih
+summary(data_clean)
+View(data_clean)
+write.csv2(data_clean, "C:/Users/ACER/Downloads/Dataset_IPK_JamBelajar_Clean.csv", row.names = FALSE)
+```
