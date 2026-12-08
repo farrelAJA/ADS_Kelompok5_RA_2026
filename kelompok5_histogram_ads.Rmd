@@ -1,0 +1,49 @@
+---
+title: "Untitled"
+author: "kelompok 5"
+date: "2026-11-29"
+output: html_document
+---
+
+```{r}
+# dataset
+data <- read.csv2("C:/Users/ASUS/Downloads/Dataset_Final_Bersih_Tanpa_Outlier.csv")
+
+# rata-rata dan median
+rata <- mean(data$jam_belajar_minggu, na.rm = TRUE)
+median <- median(data$jam_belajar_minggu, na.rm = TRUE)
+
+# histogram
+h <- hist(data$jam_belajar_minggu,
+     breaks = seq(0, 40, 5),
+     main = "Distribusi Jam Belajar Mahasiswa per Minggu",
+     xlab = "Rentang Jam Belajar per Minggu",
+     ylab = "Frekuensi",
+     col = "#1B365D",
+     border = "white",
+     ylim = c(0, max(hist(data$jam_belajar_minggu,
+                          breaks = seq(0, 40, 5),
+                          plot = FALSE)$counts) * 1.2))
+
+# angka di atas batang
+text(h$mids, h$counts,
+     labels = h$counts,
+     pos = 3,
+     cex = 1,
+     font = 2)
+
+# garis rata-rata dan median
+abline(v = rata, col = "red", lwd = 2, lty = 2)
+abline(v = median, col = "darkgreen", lwd = 2, lty = 3)
+
+legend("topright",
+       legend = c(
+         paste("Rata-rata:", round(rata, 1), "jam"),
+         paste("Median:", round(median, 1), "jam")
+       ),
+       col = c("red", "darkgreen"),
+       lty = c(2, 3),
+       lwd = 2,
+       bty = "n")
+
+```

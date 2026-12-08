@@ -1,0 +1,172 @@
+---
+title: "ADS TUBES"
+author: "Syalom Simanjuntak"
+date: "2026-12-08"
+output: html_document
+---
+```{r}
+# Membaca dataset
+data <- read.csv2(
+  file.choose(),
+  header = TRUE,
+  stringsAsFactors = FALSE
+)
+
+# Melihat struktur data
+str(data)
+head(data)
+
+# Membuat model regresi linear
+model <- lm(ipk ~ jam_belajar_minggu, data = data)
+
+# Menampilkan hasil regresi
+summary(model)
+```
+```{r}
+# Mengambil hasil regresi
+hasil <- summary(model)
+
+# Mengambil nilai koefisien X
+t_hitung <- hasil$coefficients[2, 3]
+p_value <- hasil$coefficients[2, 4]
+
+# Derajat kebebasan
+df <- df.residual(model)
+
+# Menghitung t tabel
+alpha <- 0.05
+t_tabel <- qt(1 - alpha/2, df)
+
+# Menampilkan hasil
+cat("HASIL UJI T\n")
+cat("T hitung  :", t_hitung, "\n")
+cat("T tabel   :", t_tabel, "\n")
+cat("P-value   :", p_value, "\n")
+
+# Keputusan
+if (p_value < alpha) {
+  cat("Kesimpulan: H0 ditolak, X berpengaruh signifikan terhadap Y\n")
+} else {
+  cat("Kesimpulan: H0 tidak dapat ditolak, X tidak berpengaruh signifikan terhadap Y\n")
+}
+```
+```{r}
+# Mengambil residual
+residual <- residuals(model)
+
+# Uji normalitas
+uji_normalitas <- shapiro.test(residual)
+
+print(uji_normalitas)
+
+if (uji_normalitas$p.value > 0.05) {
+  cat("Residual berdistribusi normal\n")
+} else {
+  cat("Residual tidak berdistribusi normal\n")
+}
+```
+```{r}
+install.packages("lmtest")
+library(lmtest)
+
+# Membuat model regresi jika belum ada
+model <- lm(ipk ~ jam_belajar_minggu, data = data)
+
+# Uji Breusch-Pagan
+hasil_pagan <- lmtest::bptest(model)
+
+# Menampilkan hasil
+print(hasil_pagan)
+
+# Mengambil p-value
+p_value_pagan <- hasil_pagan$p.value
+
+# Kesimpulan
+if (p_value_pagan > 0.05) {
+  print("Tidak terdapat indikasi heteroskedastisitas")
+} else {
+  print("Terdapat indikasi heteroskedastisitas")
+}
+
+```
+```{r}
+# Uji autokorelasi
+uji_auto <- dwtest(model)
+
+print(uji_auto)
+
+if (uji_auto$p.value > 0.05) {
+  cat("Tidak terdapat bukti autokorelasi\n")
+} else {
+  cat("Terdapat indikasi autokorelasi\n")
+}
+```
+```{r}
+# Menghitung nilai prediksi
+data$IPK_Prediksi <- predict(model)
+
+# Menghitung residual
+data$Residual <- residuals(model)
+
+# Menghitung residual absolut
+data$Residual_Absolut <- abs(data$Residual)
+
+# Menampilkan hasil
+head(data[, c(
+  "ipk",
+  "IPK_Prediksi",
+  "Residual",
+  "Residual_Absolut"
+)])
+
+# Menyimpan hasil ke CSV
+write.csv2(
+  data,
+  "Hasil_Residual_Regresi.csv",
+  row.names = FALSE
+)
+```
+
+```{r, fig.width=10, fig.height=6, out.width="100%"}
+
+# Grafik 1: Plot Residual
+par(
+  mfrow = c(1,1),
+  mar = c(5, 5, 4, 2)
+)
+
+plot(
+  fitted(model),
+  residuals(model),
+  main = "Plot Residual",
+  xlab = "IPK Prediksi",
+  ylab = "Residual",
+  pch = 19,
+  col = "#28527a",
+  cex = 1.3
+)
+
+abline(h = 0, col = "red", lty = 2, lwd = 2)
+
+
+# Grafik 2: Distribusi Residual
+par(
+  mfrow = c(1,1),
+  mar = c(5, 5, 4, 2)
+)
+
+hist(
+  residuals(model),
+  breaks = 25,
+  main = "Distribusi Residual",
+  xlab = "Nilai Residual",
+  ylab = "Frekuensi",
+  col = "#28527a",
+  border = "#f39c12"
+)
+```
+
+
+
+
+
