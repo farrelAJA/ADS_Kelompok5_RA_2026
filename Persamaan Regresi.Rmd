@@ -1,0 +1,19 @@
+```{r}
+data <- read.csv2(
+  file.choose(),
+  header = TRUE
+)
+# Membentuk model regresi
+model <- lm(ipk ~ jam_belajar_minggu, data = data)
+
+# Mengambil koefisien regresi
+b0 <- coef(model)[1]
+b1 <- coef(model)[2]
+
+# Menampilkan persamaan regresi
+cat("Persamaan Regresi Linear:\n")
+cat("Y =", round(b0, 6), "+",
+    round(b1, 6), "X\n")
+
+```
+
