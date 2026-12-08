@@ -1,0 +1,152 @@
+---
+title: "Cleaning_Dataset_Tubes"
+author: "Farrel Muhammad Pasha | 125450113"
+date: "2026-11-28"
+output: html_document
+---
+
+```{r}
+library(readxl)
+Dataset_Tugas_Besar <- read_excel("C:/Users/ACER/Downloads/Dataset Tugas Besar.xlsx")
+View(Dataset_Tugas_Besar)
+```
+
+```{r}
+raw_data <- tryCatch(
+  read.csv2("C:/Users/ACER/Downloads/Dataset Tugas Besar.csv",
+            stringsAsFactors = FALSE, check.names = FALSE, fileEncoding = "latin1"),
+  error = function(e) NULL
+)
+if (is.null(raw_data) || ncol(raw_data) < 8) {
+  raw_data <- read.csv("C:/Users/ACER/Downloads/Dataset Tugas Besar.csv",
+                       stringsAsFactors = FALSE, check.names = FALSE, fileEncoding = "latin1")
+}
+
+ipk_raw <- iconv(as.character(raw_data[[3]]), from = "latin1", to = "UTF-8", sub = "")
+ipk_raw <- trimws(ipk_raw)
+ipk_clean <- gsub(",", ".", ipk_raw)
+ipk_clean <- gsub("\\.\\s+", ".", ipk_clean)
+ipk_clean[grepl("semester 1|maba|belum|baru|otw|angkatan", ipk_clean, ignore.case = TRUE)] <- NA
+
+m_ipk <- regexpr("[0-9]+\\.?[0-9]*", ipk_clean)
+ipk_num <- rep(NA_real_, length(ipk_clean))
+idx_ipk <- !is.na(m_ipk) & m_ipk != -1
+ipk_num[idx_ipk] <- as.numeric(regmatches(ipk_clean, m_ipk))
+ipk_num[is.na(ipk_num) | (!is.na(ipk_num) & (ipk_num <= 0 | ipk_num > 4.0))] <- NA
+jb_raw <- iconv(as.character(raw_data[[8]]), from = "latin1", to = "UTF-8", sub = "")
+jb_raw <- trimws(jb_raw)
+jb_clean <- gsub(",", ".", jb_raw)
+
+m_jb <- regexpr("[0-9]+\\.?[0-9]*", jb_clean)
+jb_num <- rep(NA_real_, length(jb_clean))
+idx_jb <- !is.na(m_jb) & m_jb != -1
+jb_num[idx_jb] <- as.numeric(regmatches(jb_clean, m_jb))
+
+is_menit <- grepl("menit", jb_clean, ignore.case = TRUE)
+jb_num[is_menit] <- jb_num[is_menit] / 60
+
+is_hari <- grepl("hari", jb_clean, ignore.case = TRUE)
+jb_num[is_hari] <- jb_num[is_hari] * 7
+
+jb_num[is.na(jb_num) | (!is.na(jb_num) & (jb_num < 0 | jb_num > 84))] <- NA
+jb_num <- round(jb_num, 2)
+
+df_valid <- na.omit(data.frame(
+  jam_belajar_minggu = jb_num,
+  ipk = ipk_num
+))
+rownames(df_valid) <- NULL
+
+buang_outlier_iqr <- function(df, kolom) {
+  x <- df[[kolom]]
+  q1 <- quantile(x, 0.25, na.rm = TRUE)
+  q3 <- quantile(x, 0.75, na.rm = TRUE)
+  iqr_val <- q3 - q1
+  batas_bawah <- q1 - 1.5 * iqr_val
+  batas_atas  <- q3 + 1.5 * iqr_val
+  df[x >= batas_bawah & x <= batas_atas, , drop = FALSE]
+}
+
+df_bersih <- buang_outlier_iqr(df_valid, "jam_belajar_minggu")
+df_bersih <- buang_outlier_iqr(df_bersih, "ipk")
+rownames(df_bersih) <- NULL
+
+cat("Jumlah baris awal :", nrow(raw_data), "\n")
+cat("Baris valid (no NA):", nrow(df_valid), "\n")
+cat("Baris final bersih :", nrow(df_bersih), "\n\n")
+print(summary(df_bersih))
+
+write.csv2(df_bersih,
+           "C:/Users/ACER/Downloads/Dataset_Final_Bersih_Tanpa_Outlier.csv",
+           row.names = FALSE)
+```
+
+```{r}
+
+```
+
+```{r}
+
+library(ggplot2)
+df <- read.csv2("Dataset_Final_Bersih_Tanpa_Outlier.csv")
+
+mean_ipk <- mean(df$ipk)
+med_ipk  <- median(df$ipk)
+q1_ipk   <- quantile(df$ipk, 0.25)
+q3_ipk   <- quantile(df$ipk, 0.75)
+min_ipk  <- min(df$ipk)
+max_ipk  <- max(df$ipk)
+
+plot_ipk <- ggplot(df, aes(x = "Capaian Nilai IPK (324 Mahasiswa)", y = ipk)) +
+  
+  stat_boxplot(geom = "errorbar", width = 0.14, color = "#4a4a4a", linewidth = 0.8) +
+  geom_boxplot(
+    width = 0.28,
+    fill = "#28527a",
+    color = "#1b365d",
+    median.colour = "#f39c12",
+    median.linewidth = 1.4
+  ) +
+  
+  geom_hline(
+    aes(yintercept = mean_ipk, linetype = "Garis Merah = Rata-rata (3.39)"),
+    color = "#c0392b",
+    linewidth = 0.9
+  ) +
+  
+  annotate(
+    "text", x = 1, y = 4.12,
+    label = sprintf("Nilai Tengah (Median): %.2f  |  Rata-rata: %.2f", med_ipk, mean_ipk),
+    fontface = "bold", size = 3.8, color = "#2c221e"
+  ) +
+  annotate("text", x = 1.20, y = max_ipk, label = sprintf("Tertinggi: %.2f", max_ipk), hjust = 0, size = 3.4, color = "#3b2f2f") +
+  annotate("text", x = 1.20, y = q3_ipk,  label = sprintf("75%% data ≤ %.2f", q3_ipk), hjust = 0, size = 3.4, color = "#3b2f2f") +
+  annotate("text", x = 1.20, y = q1_ipk,  label = sprintf("25%% data ≤ %.2f", q1_ipk), hjust = 0, size = 3.4, color = "#3b2f2f") +
+  annotate("text", x = 1.20, y = min_ipk, label = sprintf("Terendah: %.2f", min_ipk), hjust = 0, size = 3.4, color = "#3b2f2f") +
+  
+  scale_y_continuous(limits = c(2.15, 4.35), breaks = c(2.5, 3.0, 3.5, 4.0)) +
+  scale_linetype_manual(name = NULL, values = c("Garis Merah = Rata-rata (3.39)" = "dashed")) +
+  labs(
+    title = "Sebaran Nilai IPK Mahasiswa",
+    x = NULL,
+    y = "Nilai IPK"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.background = element_rect(fill = "#fff", color = NA),
+    panel.background = element_rect(fill = "#fff", color = NA),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.grid.major.y = element_line(color = "#bcaaa4", linewidth = 0.4),
+    axis.line = element_line(color = "#5c4d3c", linewidth = 0.6),
+    plot.title = element_text(face = "bold", hjust = 0.5, color = "#2c221e", margin = margin(b = 10)),
+    axis.text.x = element_text(face = "bold", color = "#2c221e", size = 11),
+    axis.title.y = element_text(face = "bold", color = "#3b2f2f"),
+    legend.position = c(0.25, 0.10), # <-- PINDAH KE POJOK KIRI BAWAH DI DALAM GRAFIK
+    legend.background = element_rect(fill = "#faf3e0", color = "#d7ccc8"),
+    legend.text = element_text(size = 8.5)
+  )
+
+print(plot_ipk)
+ggsave("boxplot_ipk_saja.png", plot = plot_ipk, width = 6.4, height = 5.0, dpi = 300)
+```
